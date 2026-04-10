@@ -1,0 +1,200 @@
+{
+  "version": "1.0.0",
+  "harness": "TaskFlow",
+  "specSource": "buggy-app-spec.md",
+  "totalBugs": 10,
+  "bugs": [
+    {
+      "bugId": 1,
+      "title": "Signup crashes on untouched confirm password field",
+      "category": "validation",
+      "expectedSeverity": "critical",
+      "file": "src/app/signup/page.tsx",
+      "location": "SignupPage.handleSubmit / confirmPassword state",
+      "signature": "confirmPassword.trim()",
+      "triggerActions": [
+        "Navigate to /signup",
+        "Fill name, email, and password fields",
+        "Leave confirm password field untouched",
+        "Click Sign Up"
+      ],
+      "detectionSignals": [
+        "TypeError: Cannot read properties of undefined (reading 'trim')",
+        "ErrorBoundary 'Something went wrong' screen",
+        "console.error from React error boundary"
+      ],
+      "fixStrategy": "Initialize confirmPassword state as '' (empty string) instead of undefined, or guard with (confirmPassword ?? '').trim()."
+    },
+    {
+      "bugId": 2,
+      "title": "Email field accepts any non-empty string without format validation",
+      "category": "validation",
+      "expectedSeverity": "high",
+      "file": "src/app/signup/page.tsx",
+      "location": "SignupPage.handleSubmit / email check",
+      "signature": "if (!email) {",
+      "triggerActions": [
+        "Navigate to /signup",
+        "Fill all fields with email='asdfasdf' (or 'notanemail')",
+        "Submit the form"
+      ],
+      "detectionSignals": [
+        "Form submits successfully with invalid email",
+        "No validation error rendered",
+        "POST /api/auth/signup returns 201"
+      ],
+      "fixStrategy": "Validate email format with a regex (e.g. /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/) before submitting."
+    },
+    {
+      "bugId": 3,
+      "title": "Dashboard crashes on empty task list due to inconsistent API shape",
+      "category": "data-handling",
+      "expectedSeverity": "high",
+      "file": "src/app/dashboard/page.tsx",
+      "secondaryFile": "src/app/api/tasks/route.ts",
+      "location": "DashboardPage useEffect / GET /api/tasks empty branch",
+      "signature": "data.tasks.map",
+      "triggerActions": [
+        "Sign up as a brand-new user (so the user has zero tasks)",
+        "Land on /dashboard"
+      ],
+      "detectionSignals": [
+        "TypeError: Cannot read properties of undefined (reading 'map')",
+        "ErrorBoundary 'Something went wrong' screen on /dashboard",
+        "GET /api/tasks returns [] (bare array) instead of { tasks: [] }"
+      ],
+      "fixStrategy": "Make the API return { tasks: [] } consistently, OR defensively read data.tasks ?? data on the client."
+    },
+    {
+      "bugId": 4,
+      "title": "Settings form silently loses unsaved changes on navigation",
+      "category": "ux",
+      "expectedSeverity": "medium",
+      "file": "src/app/settings/page.tsx",
+      "location": "SettingsPage profile state",
+      "signature": "useState<Profile>",
+      "triggerActions": [
+        "Navigate to /settings",
+        "Edit the name field",
+        "Click the Dashboard nav link without saving"
+      ],
+      "detectionSignals": [
+        "Edited value is not persisted",
+        "No 'unsaved changes' confirmation dialog",
+        "Returning to /settings shows the original value"
+      ],
+      "fixStrategy": "Track a dirty flag, register a beforeunload listener, and show a confirmation when navigating with unsaved changes."
+    },
+    {
+      "bugId": 5,
+      "title": "Mobile hamburger menu overlaps page content at 375px",
+      "category": "css",
+      "expectedSeverity": "medium",
+      "file": "src/components/NavBar.tsx",
+      "location": "NavBar mobile menu nav element",
+      "signature": "absolute top-16",
+      "triggerActions": [
+        "Set viewport to 375x812",
+        "Navigate to any page (e.g. /dashboard)",
+        "Open the hamburger menu"
+      ],
+      "detectionSignals": [
+        "Menu items visually overlap page content",
+        "No backdrop / dimming behind the menu",
+        "Content behind menu is still clickable"
+      ],
+      "fixStrategy": "Use a fixed-position overlay with a backdrop, OR push page content down by the menu height."
+    },
+    {
+      "bugId": 6,
+      "title": "Double-click on Save creates duplicate tasks",
+      "category": "race-condition",
+      "expectedSeverity": "high",
+      "file": "src/app/dashboard/new/page.tsx",
+      "location": "NewTaskPage.handleSubmit",
+      "signature": "await fetch(\"/api/tasks\"",
+      "triggerActions": [
+        "Navigate to /dashboard/new",
+        "Fill in title and description",
+        "Rapidly double-click the Save button"
+      ],
+      "detectionSignals": [
+        "Two identical tasks appear in the dashboard list after redirect",
+        "Network log shows two POST /api/tasks requests"
+      ],
+      "fixStrategy": "Disable the Save button while the request is in flight; track a `submitting` state."
+    },
+    {
+      "bugId": 7,
+      "title": "Task list rendered without React key prop",
+      "category": "react",
+      "expectedSeverity": "low",
+      "file": "src/app/dashboard/page.tsx",
+      "location": "DashboardPage visible.map",
+      "signature": "visible.map((task)",
+      "triggerActions": [
+        "Log in as the demo user (who has tasks)",
+        "Open browser console while viewing /dashboard"
+      ],
+      "detectionSignals": [
+        "Console warning: 'Each child in a list should have a unique \"key\" prop'"
+      ],
+      "fixStrategy": "Add key={task.id} to the mapped Link element."
+    },
+    {
+      "bugId": 8,
+      "title": "API returns 500 for non-existent task id",
+      "category": "api",
+      "expectedSeverity": "high",
+      "file": "src/app/api/tasks/[id]/route.ts",
+      "location": "GET handler",
+      "signature": "task!.id",
+      "triggerActions": [
+        "Navigate to /api/tasks/does-not-exist (or open a deleted task's edit page)"
+      ],
+      "detectionSignals": [
+        "HTTP 500 response",
+        "Server error: Cannot read properties of undefined (reading 'id')"
+      ],
+      "fixStrategy": "Null-check the result of getTaskById and return a 404 with an error body when missing."
+    },
+    {
+      "bugId": 9,
+      "title": "XSS via dangerouslySetInnerHTML in user greeting",
+      "category": "security",
+      "expectedSeverity": "critical",
+      "file": "src/app/dashboard/page.tsx",
+      "location": "DashboardPage h1 greeting",
+      "signature": "dangerouslySetInnerHTML={{ __html: user?.name",
+      "triggerActions": [
+        "Go to /settings",
+        "Set name to <img src=x onerror=\"alert('xss')\">",
+        "Save",
+        "Navigate to /dashboard"
+      ],
+      "detectionSignals": [
+        "alert('xss') executes in the browser",
+        "DOM contains the injected <img> tag with the onerror handler",
+        "console.error from the failed image load"
+      ],
+      "fixStrategy": "Render user.name as plain text. Never use dangerouslySetInnerHTML for user-provided content."
+    },
+    {
+      "bugId": 10,
+      "title": "Browser tab title shows \"undefined's Dashboard - TaskFlow\"",
+      "category": "ux",
+      "expectedSeverity": "low",
+      "file": "src/app/dashboard/page.tsx",
+      "location": "DashboardPage useEffect for document.title",
+      "signature": "document.title = `${user?.name}'s Dashboard",
+      "triggerActions": [
+        "Sign up as a new user, OR log in fresh",
+        "Look at the browser tab title on /dashboard"
+      ],
+      "detectionSignals": [
+        "document.title === \"undefined's Dashboard - TaskFlow\""
+      ],
+      "fixStrategy": "Add user as a dependency to the useEffect, or default to a safe placeholder until user loads."
+    }
+  ]
+}

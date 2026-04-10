@@ -1,0 +1,47 @@
+name: BugHive Review
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Only review PRs that look like they came from the fixer: bot author AND head branch matches fix/issue-*.
+    if: >
+      github.event.pull_request.user.login == 'github-actions[bot]' &&
+      startsWith(github.event.pull_request.head.ref, 'fix/issue-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Check out the PR head so the review can read the actual diff contents if needed.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Review PR
+        id: review
+        run: |
+          OUTPUT=$(claude "/review-pr ${{ github.event.pull_request.number }}" 2>&1 | tee /dev/stderr)
+          RESULT=$(echo "$OUTPUT" | grep -oE 'BUGHIVE_RESULT:.*' | tail -1 || echo "BUGHIVE_RESULT: aborted=no_result_line")
+          echo "result=$RESULT" >> "$GITHUB_OUTPUT"
+          echo "::notice title=BugHive Review::$RESULT"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # PAT so the pull_request_review event fires bughive-auto-merge.yml downstream.
+          GITHUB_TOKEN: ${{ secrets.BUGHIVE_PAT || secrets.GITHUB_TOKEN }}

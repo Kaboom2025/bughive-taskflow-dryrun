@@ -1,0 +1,86 @@
+name: BugHive Persona Sweep
+
+on:
+  schedule:
+    # Sourced from bughive.config.json.schedule.personaSweepCron (default every 6h).
+    # Literal here; workflow_dispatch gives manual override.
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      persona:
+        description: 'Single persona to run (leave blank for all)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: persona-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        persona: [new-user, power-user, mobile-user, adversarial-user]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install project dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci
+          elif [ -f pnpm-lock.yaml ]; then npm install -g pnpm && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile
+          elif [ -f bun.lockb ]; then npm install -g bun && bun install
+          else echo "No JS lockfile found — skipping install"; fi
+
+      - name: Install Claude Code + Playwright
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          npx playwright install --with-deps chromium
+
+      - name: Build & start app
+        run: |
+          if [ -f package.json ] && grep -q '"build"' package.json; then npm run build; fi
+          if [ -f package.json ] && grep -q '"start"' package.json; then
+            npm run start &
+            # Wait up to 30s for the app to respond at the configured URL.
+            APP_URL=$(jq -r '.appUrl // "http://localhost:3000"' bughive.config.json 2>/dev/null || echo "http://localhost:3000")
+            for i in {1..30}; do
+              curl -sf "$APP_URL" > /dev/null && break
+              sleep 1
+            done
+            curl -sf "$APP_URL" > /dev/null || { echo "App did not start at $APP_URL"; exit 1; }
+          fi
+
+      - name: Skip if manual dispatch targeted a different persona
+        id: gate
+        run: |
+          if [ -n "${{ github.event.inputs.persona }}" ] && [ "${{ github.event.inputs.persona }}" != "${{ matrix.persona }}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run persona agent
+        if: steps.gate.outputs.skip == 'false'
+        id: persona
+        run: |
+          OUTPUT=$(claude "/find-bugs ${{ matrix.persona }}" 2>&1 | tee /dev/stderr)
+          RESULT=$(echo "$OUTPUT" | grep -oE 'BUGHIVE_RESULT:.*' | tail -1 || echo "BUGHIVE_RESULT: aborted=no_result_line")
+          echo "result=$RESULT" >> "$GITHUB_OUTPUT"
+          echo "::notice title=BugHive Persona (${{ matrix.persona }})::$RESULT"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # PAT so new issues filed here trigger bughive-triage.yml downstream.
+          GITHUB_TOKEN: ${{ secrets.BUGHIVE_PAT || secrets.GITHUB_TOKEN }}

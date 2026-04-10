@@ -1,0 +1,37 @@
+{
+  "$schema": "./bughive.config.schema.json",
+  "appUrl": "http://localhost:3000",
+  "stagingUrl": "https://staging.example.com",
+  "botUser": "github-actions[bot]",
+  "personas": [
+    "new-user",
+    "power-user",
+    "mobile-user",
+    "adversarial-user"
+  ],
+  "guardrails": {
+    "maxIssuesPerPersonaRun": 5,
+    "maxFixAttemptsPerIssue": 3,
+    "maxTurns": 50,
+    "fixerTimeoutMinutes": 30
+  },
+  "labels": {
+    "bug": "bug",
+    "readyToFix": "ready-to-fix",
+    "duplicate": "duplicate",
+    "backlog": "backlog",
+    "fixFailed": "fix-failed",
+    "regression": "regression",
+    "conflict": "conflict",
+    "verifyStagingLimited": "verify-staging-limited"
+  },
+  "schedule": {
+    "personaSweepCron": "0 */6 * * *"
+  },
+  "autoMerge": false,
+  "autoMergeExclude": [
+    "auth",
+    "payment",
+    "security"
+  ]
+}

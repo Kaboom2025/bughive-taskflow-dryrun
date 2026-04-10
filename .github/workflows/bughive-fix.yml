@@ -1,0 +1,58 @@
+name: BugHive Fix
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+# Serialize retries on the same issue so parallel "Fix attempt N/3" runs can't race.
+concurrency:
+  group: fix-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    if: github.event.label.name == 'ready-to-fix'
+    runs-on: ubuntu-latest
+    # Literal; must match bughive.config.json.guardrails.fixerTimeoutMinutes (default 30).
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # full history so git rebase origin/main works
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install project dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci
+          elif [ -f pnpm-lock.yaml ]; then npm install -g pnpm && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile
+          elif [ -f bun.lockb ]; then npm install -g bun && bun install
+          else echo "No JS lockfile found — skipping install"; fi
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Configure git user for commits
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fix issue
+        id: fix
+        run: |
+          OUTPUT=$(claude "/fix-issue ${{ github.event.issue.number }}" 2>&1 | tee /dev/stderr)
+          RESULT=$(echo "$OUTPUT" | grep -oE 'BUGHIVE_RESULT:.*' | tail -1 || echo "BUGHIVE_RESULT: aborted=no_result_line")
+          echo "result=$RESULT" >> "$GITHUB_OUTPUT"
+          echo "::notice title=BugHive Fix::$RESULT"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # PAT required so the PR opened by the fixer triggers bughive-review.yml downstream.
+          GITHUB_TOKEN: ${{ secrets.BUGHIVE_PAT || secrets.GITHUB_TOKEN }}

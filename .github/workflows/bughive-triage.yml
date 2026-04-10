@@ -1,0 +1,47 @@
+name: BugHive Triage
+
+on:
+  issues:
+    types: [opened, labeled]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: triage-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    # Only run on bug-labeled issues. Safe for both 'opened' (label already on the issue body)
+    # and 'labeled' (a bug label was just added). Workflows can be opt-in via the persona
+    # sweep or by a human applying the bug label manually.
+    if: contains(github.event.issue.labels.*.name, 'bug')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Triage issue
+        id: triage
+        run: |
+          OUTPUT=$(claude "/triage-issue ${{ github.event.issue.number }}" 2>&1 | tee /dev/stderr)
+          RESULT=$(echo "$OUTPUT" | grep -oE 'BUGHIVE_RESULT:.*' | tail -1 || echo "BUGHIVE_RESULT: aborted=no_result_line")
+          echo "result=$RESULT" >> "$GITHUB_OUTPUT"
+          echo "::notice title=BugHive Triage::$RESULT"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Use a PAT (BUGHIVE_PAT) instead of GITHUB_TOKEN so that label changes and comments
+          # made by this workflow can trigger downstream workflows (fix-on-ready, etc).
+          # Fall back to GITHUB_TOKEN if BUGHIVE_PAT is not set — the chain will break but
+          # the triage itself will still run.
+          GITHUB_TOKEN: ${{ secrets.BUGHIVE_PAT || secrets.GITHUB_TOKEN }}

@@ -1,0 +1,81 @@
+name: BugHive Auto Merge
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >
+      github.event.review.state == 'approved' &&
+      github.event.pull_request.user.login == 'github-actions[bot]' &&
+      startsWith(github.event.pull_request.head.ref, 'fix/issue-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Read autoMerge flag from config
+        id: config
+        run: |
+          if [ ! -f bughive.config.json ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::bughive.config.json not found — defaulting autoMerge=false"
+            exit 0
+          fi
+          AUTO=$(jq -r '.autoMerge // false' bughive.config.json)
+          echo "enabled=$AUTO" >> "$GITHUB_OUTPUT"
+
+      - name: Install project dependencies
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          if [ -f package-lock.json ]; then npm ci
+          elif [ -f pnpm-lock.yaml ]; then npm install -g pnpm && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile
+          elif [ -f bun.lockb ]; then npm install -g bun && bun install
+          else echo "No JS lockfile found — skipping install"; fi
+
+      - name: Run test suite
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          if [ -f package.json ] && grep -q '"test"' package.json; then
+            npm test
+          else
+            echo "No test script — skipping (not a JS project, or tests run differently)"
+          fi
+
+      - name: Auto-merge
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BUGHIVE_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr merge "${{ github.event.pull_request.number }}" \
+            --squash \
+            --delete-branch \
+            --subject "fix: auto-merge PR #${{ github.event.pull_request.number }} (BugHive)"
+          echo "::notice title=BugHive Auto Merge::merged PR #${{ github.event.pull_request.number }}"
+
+      - name: Comment that human merge is required
+        if: steps.config.outputs.enabled != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BUGHIVE_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          gh pr comment "${{ github.event.pull_request.number }}" --body \
+            "Approved by BugHive. \`autoMerge\` is disabled in \`bughive.config.json\` — ready for human merge."
+          echo "::notice title=BugHive Auto Merge::autoMerge disabled; human merge required"

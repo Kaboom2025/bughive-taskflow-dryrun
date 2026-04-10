@@ -90,11 +90,11 @@ Repeat until **any** of the following is true:
 Each iteration:
 
 1. **Decide next action** based on your persona's `behaviors` and `focusAreas`. Prefer interactive elements you haven't tried yet. Cycle through pages: landing → signup/login → dashboard → new task → edit task → settings.
-2. **Take a before screenshot** (Playwright MCP `browser_screenshot`).
-3. **Execute the action** (`browser_click`, `browser_type`, `browser_navigate`, `browser_set_viewport_size`, etc.).
-4. **Take an after screenshot.**
-5. **Check the browser console** (`browser_get_console_logs`) for errors and warnings. Apply the `error-log-reading` skill.
-6. **Check network requests** (`browser_get_network_logs`) for failed calls and slow requests.
+2. **Take a before screenshot** (Playwright MCP `browser_take_screenshot`, or `browser_snapshot` for an accessibility tree instead of an image — cheaper on context).
+3. **Execute the action** (`browser_click`, `browser_type`, `browser_navigate`, `browser_resize`, `browser_fill_form`, etc.).
+4. **Take an after screenshot** (or `browser_snapshot`).
+5. **Check the browser console** (`browser_console_messages`) for errors and warnings. Apply the `error-log-reading` skill.
+6. **Check network requests** (`browser_network_requests`) for failed calls and slow requests.
 7. **Apply screenshot-diffing**: compare before/after for visual anomalies.
 8. **Decide whether you found a bug.** Apply the bug-filing gate (next section).
 

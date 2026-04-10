@@ -9,7 +9,7 @@ Compare two screenshots of the same page (before and after an action, or before 
 
 ## Procedure
 
-1. Take the **before** screenshot via `Playwright MCP browser_screenshot()`. Note the URL and viewport.
+1. Take the **before** screenshot via `Playwright MCP browser_take_screenshot()` (or `browser_snapshot()` for an accessibility-tree snapshot — cheaper on context). Note the URL and viewport.
 2. Perform the action (click, type, navigate).
 3. Take the **after** screenshot.
 4. Compare the two side-by-side. Look for:

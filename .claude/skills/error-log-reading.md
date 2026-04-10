@@ -9,7 +9,7 @@
 
 ## What to check in the browser console
 
-Use `Playwright MCP browser_get_console_logs()` (or equivalent) and scan for:
+Use `Playwright MCP browser_console_messages()` and scan for:
 
 - **JavaScript errors**: `TypeError`, `ReferenceError`, `SyntaxError`, `RangeError`
 - **Unhandled promise rejections** (`Uncaught (in promise)`)
@@ -22,7 +22,7 @@ Use `Playwright MCP browser_get_console_logs()` (or equivalent) and scan for:
 
 ## What to check in network requests
 
-Use `Playwright MCP browser_get_network_logs()` (or equivalent) and scan for:
+Use `Playwright MCP browser_network_requests()` and scan for:
 
 - **Failed API calls** (status >= 400)
 - **5xx errors** — almost always a bug
